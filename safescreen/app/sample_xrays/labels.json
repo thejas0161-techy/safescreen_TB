@@ -1,0 +1,202 @@
+{
+  "sample_01_cxr.png": {
+    "ground_truth": "TB",
+    "why_chosen": "TB case from Shenzhen test split (P(TB)=0.97)"
+  },
+  "sample_02_cxr.png": {
+    "ground_truth": "Normal",
+    "why_chosen": "Borderline case from Montgomery test split (P(TB)=0.35)"
+  },
+  "sample_03_cxr.png": {
+    "ground_truth": "TB",
+    "why_chosen": "TB case from Shenzhen test split (P(TB)=0.96)"
+  },
+  "sample_04_cxr.png": {
+    "ground_truth": "TB",
+    "why_chosen": "TB case from Shenzhen test split (P(TB)=0.95)"
+  },
+  "sample_05_cxr.png": {
+    "ground_truth": "TB",
+    "why_chosen": "TB case from Shenzhen test split (P(TB)=1.00)"
+  },
+  "sample_06_cxr.png": {
+    "ground_truth": "Normal",
+    "why_chosen": "Normal case from Shenzhen test split (P(TB)=0.12)"
+  },
+  "sample_07_cxr.png": {
+    "ground_truth": "Normal",
+    "why_chosen": "Normal case from Shenzhen test split (P(TB)=0.11)"
+  },
+  "sample_08_cxr.png": {
+    "ground_truth": "Normal",
+    "why_chosen": "Borderline case from Shenzhen test split (P(TB)=0.39)"
+  },
+  "sample_09_cxr.png": {
+    "ground_truth": "TB",
+    "why_chosen": "TB case from Shenzhen test split (P(TB)=0.94)"
+  },
+  "sample_10_cxr.png": {
+    "ground_truth": "Normal",
+    "why_chosen": "Borderline case from Shenzhen test split (P(TB)=0.37)"
+  },
+  "sample_11_cxr.png": {
+    "ground_truth": "Normal",
+    "why_chosen": "Normal case from Shenzhen test split (P(TB)=0.13)"
+  },
+  "sample_12_cxr.png": {
+    "ground_truth": "TB",
+    "why_chosen": "Borderline case from Shenzhen test split (P(TB)=0.33)"
+  },
+  "sample_13_cxr.png": {
+    "ground_truth": "TB",
+    "why_chosen": "Borderline case from Montgomery test split (P(TB)=0.54)"
+  },
+  "sample_14_cxr.png": {
+    "ground_truth": "Normal",
+    "why_chosen": "Normal case from Shenzhen test split (P(TB)=0.16)"
+  },
+  "sample_15_cxr.png": {
+    "ground_truth": "Normal",
+    "why_chosen": "Normal case from Shenzhen test split (P(TB)=0.08)"
+  },
+  "sample_16_cxr.png": {
+    "ground_truth": "Normal",
+    "why_chosen": "Normal case from Shenzhen test split (P(TB)=0.04)"
+  },
+  "sample_17_cxr.png": {
+    "ground_truth": "Normal",
+    "why_chosen": "Normal case from Shenzhen test split (P(TB)=0.21)"
+  },
+  "sample_18_cxr.png": {
+    "ground_truth": "TB",
+    "why_chosen": "TB case from Shenzhen test split (P(TB)=1.00)"
+  },
+  "sample_19_cxr.png": {
+    "ground_truth": "Normal",
+    "why_chosen": "Normal case from Shenzhen test split (P(TB)=0.09)"
+  },
+  "sample_20_cxr.png": {
+    "ground_truth": "Normal",
+    "why_chosen": "Normal case from Shenzhen test split (P(TB)=0.09)"
+  },
+  "sample_21_cxr.png": {
+    "ground_truth": "TB",
+    "why_chosen": "TB case from Shenzhen test split (P(TB)=0.99)"
+  },
+  "sample_22_cxr.png": {
+    "ground_truth": "TB",
+    "why_chosen": "TB case from Montgomery test split (P(TB)=1.00)"
+  },
+  "sample_23_cxr.png": {
+    "ground_truth": "TB",
+    "why_chosen": "TB case from Shenzhen test split (P(TB)=0.95)"
+  },
+  "sample_24_cxr.png": {
+    "ground_truth": "TB",
+    "why_chosen": "TB case from Shenzhen test split (P(TB)=0.97)"
+  },
+  "sample_25_cxr.png": {
+    "ground_truth": "Normal",
+    "why_chosen": "Borderline case from Shenzhen test split (P(TB)=0.36)"
+  },
+  "sample_26_cxr.png": {
+    "ground_truth": "TB",
+    "why_chosen": "Borderline case from Shenzhen test split (P(TB)=0.80)"
+  },
+  "sample_27_cxr.png": {
+    "ground_truth": "TB",
+    "why_chosen": "Borderline case from Montgomery test split (P(TB)=0.26)"
+  },
+  "sample_28_cxr.png": {
+    "ground_truth": "TB",
+    "why_chosen": "TB case from Shenzhen test split (P(TB)=0.94)"
+  },
+  "sample_29_cxr.png": {
+    "ground_truth": "Normal",
+    "why_chosen": "Borderline case from Shenzhen test split (P(TB)=0.34)"
+  },
+  "sample_30_cxr.png": {
+    "ground_truth": "TB",
+    "why_chosen": "TB case from Shenzhen test split (P(TB)=0.90)"
+  },
+  "sample_31_cxr.png": {
+    "ground_truth": "Normal",
+    "why_chosen": "Normal case from Shenzhen test split (P(TB)=0.12)"
+  },
+  "sample_32_cxr.png": {
+    "ground_truth": "Normal",
+    "why_chosen": "Borderline case from Montgomery test split (P(TB)=0.43)"
+  },
+  "sample_33_cxr.png": {
+    "ground_truth": "TB",
+    "why_chosen": "TB case from Shenzhen test split (P(TB)=0.92)"
+  },
+  "sample_34_cxr.png": {
+    "ground_truth": "Normal",
+    "why_chosen": "Normal case from Montgomery test split (P(TB)=0.19)"
+  },
+  "sample_35_cxr.png": {
+    "ground_truth": "TB",
+    "why_chosen": "TB case from Montgomery test split (P(TB)=0.97)"
+  },
+  "sample_36_cxr.png": {
+    "ground_truth": "Normal",
+    "why_chosen": "Normal case from Shenzhen test split (P(TB)=0.10)"
+  },
+  "sample_37_cxr.png": {
+    "ground_truth": "Normal",
+    "why_chosen": "Normal case from Shenzhen test split (P(TB)=0.21)"
+  },
+  "sample_38_cxr.png": {
+    "ground_truth": "Normal",
+    "why_chosen": "Normal case from Shenzhen test split (P(TB)=0.21)"
+  },
+  "sample_39_cxr.png": {
+    "ground_truth": "Normal",
+    "why_chosen": "Normal case from Shenzhen test split (P(TB)=0.03)"
+  },
+  "sample_40_cxr.png": {
+    "ground_truth": "TB",
+    "why_chosen": "TB case from Montgomery test split (P(TB)=0.91)"
+  },
+  "sample_41_cxr.png": {
+    "ground_truth": "Normal",
+    "why_chosen": "Normal case from Shenzhen test split (P(TB)=0.18)"
+  },
+  "sample_42_cxr.png": {
+    "ground_truth": "TB",
+    "why_chosen": "TB case from Shenzhen test split (P(TB)=1.00)"
+  },
+  "sample_43_cxr.png": {
+    "ground_truth": "TB",
+    "why_chosen": "TB case from Shenzhen test split (P(TB)=1.00)"
+  },
+  "sample_44_cxr.png": {
+    "ground_truth": "TB",
+    "why_chosen": "TB case from Shenzhen test split (P(TB)=0.99)"
+  },
+  "sample_45_cxr.png": {
+    "ground_truth": "TB",
+    "why_chosen": "TB case from Shenzhen test split (P(TB)=0.98)"
+  },
+  "sample_46_cxr.png": {
+    "ground_truth": "Normal",
+    "why_chosen": "Borderline case from Montgomery test split (P(TB)=0.76)"
+  },
+  "sample_47_cxr.png": {
+    "ground_truth": "Normal",
+    "why_chosen": "Borderline case from Shenzhen test split (P(TB)=0.57)"
+  },
+  "sample_48_cxr.png": {
+    "ground_truth": "TB",
+    "why_chosen": "Borderline case from Montgomery test split (P(TB)=0.66)"
+  },
+  "sample_49_cxr.png": {
+    "ground_truth": "Normal",
+    "why_chosen": "Normal case from Shenzhen test split (P(TB)=0.21)"
+  },
+  "sample_50_cxr.png": {
+    "ground_truth": "TB",
+    "why_chosen": "TB case from Shenzhen test split (P(TB)=1.00)"
+  }
+}

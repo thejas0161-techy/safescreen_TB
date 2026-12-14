@@ -1,0 +1,30 @@
+{
+  "keras_size_mb": 9.63,
+  "tflite_size_mb": 8.89,
+  "keras": {
+    "threshold": 0.16037867963314056,
+    "auc": 0.9004531958118457,
+    "recall": 0.9493670886075949,
+    "specificity": 0.43209876543209874,
+    "precision": 0.6198347107438017,
+    "accuracy": 0.6875,
+    "tn": 35,
+    "fp": 46,
+    "fn": 4,
+    "tp": 75
+  },
+  "tflite": {
+    "threshold": 0.16037867963314056,
+    "auc": 0.9004531958118457,
+    "recall": 0.9493670886075949,
+    "specificity": 0.43209876543209874,
+    "precision": 0.6198347107438017,
+    "accuracy": 0.6875,
+    "tn": 35,
+    "fp": 46,
+    "fn": 4,
+    "tp": 75
+  },
+  "same_decision_pct": 100.0,
+  "max_prob_difference": 6.884336471557617e-06
+}

@@ -1,0 +1,10 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    { "label": "1. Prepare data (real)", "type": "shell", "command": "python -m src.data_prep --root data/raw/kaggle_cxr", "problemMatcher": [] },
+    { "label": "2. Run FULL pipeline (real data)", "type": "shell", "command": "python run_all.py --root data/raw/kaggle_cxr", "problemMatcher": [] },
+    { "label": "Quick test with FAKE data (fast)", "type": "shell", "command": "python run_all.py --synthetic --fast", "problemMatcher": [] },
+    { "label": "3. Start demo app", "type": "shell", "command": "streamlit run app/app.py", "problemMatcher": [] },
+    { "label": "Run tests", "type": "shell", "command": "python -m pytest -q", "problemMatcher": [] }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    { "name": "Streamlit demo app", "type": "debugpy", "request": "launch", "module": "streamlit",
+      "args": ["run", "app/app.py"], "justMyCode": false },
+    { "name": "Step: data_prep", "type": "debugpy", "request": "launch", "module": "src.data_prep",
+      "args": ["--root", "data/raw/kaggle_cxr"], "justMyCode": false },
+    { "name": "Step: federated", "type": "debugpy", "request": "launch", "module": "src.federated", "justMyCode": false },
+    { "name": "Step: evaluate", "type": "debugpy", "request": "launch", "module": "src.evaluate", "justMyCode": false }
+  ]
+}

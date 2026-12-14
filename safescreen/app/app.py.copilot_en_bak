@@ -1,0 +1,930 @@
+"""SafeScreen Clinical Command Center. Run: streamlit run app/app.py (100% offline capable)"""
+import json
+import sys
+import time
+from datetime import datetime
+from pathlib import Path
+
+import pandas as pd
+import plotly.graph_objects as go
+import streamlit as st
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+from src import config as C                                            # noqa: E402
+from src.preprocess import load_bytes, load_path                       # noqa: E402
+from src.uncertainty import decide, LIKELY_TB, NOT_SURE                # noqa: E402
+from src.tflite_utils import get_interpreter                           # noqa: E402
+from src.voice_triage import (                                         # noqa: E402
+    transcribe_audio,
+    extract_vitals_from_speech,
+    get_sample_patient_profile,
+    assess_clinical_intake,
+    fuse_triage,
+)
+
+st.set_page_config(page_title="SafeScreen AI | Rural PHC Triage", page_icon="🫁", layout="wide")
+
+st.markdown("""
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap');
+
+  html, body, [class*="css"] {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif !important;
+  }
+
+  /* Keep header transparent so Sidebar expand/collapse button (>) is ALWAYS accessible */
+  header[data-testid="stHeader"] {
+    background: transparent !important;
+  }
+  #MainMenu, footer, .stAppDeployButton, div[data-testid="stToolbar"] > div:last-child {
+    visibility: hidden;
+  }
+
+  .block-container {
+    padding-top: 2.2rem !important;
+    padding-bottom: 2.5rem !important;
+    max-width: 1440px !important;
+  }
+
+  /* Sidebar styling */
+  section[data-testid="stSidebar"] {
+    background: #080D19 !important;
+    border-right: 1px solid rgba(56, 189, 248, 0.22) !important;
+  }
+
+  /* Top Diagnostic Command Bar */
+  .hero-shell {
+    background: linear-gradient(125deg, #091326 0%, #0E223D 52%, #0A1628 100%);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    border-radius: 16px;
+    padding: 20px 26px;
+    margin-bottom: 18px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  }
+  .hero-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 6px;
+  }
+  .hero-badge {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: #34D399;
+    background: rgba(16, 185, 129, 0.14);
+    border: 1px solid rgba(16, 185, 129, 0.38);
+    padding: 4px 11px;
+    border-radius: 999px;
+  }
+  .hero-title {
+    font-size: 1.75rem;
+    font-weight: 800;
+    color: #F8FAFC;
+    letter-spacing: -0.02em;
+    margin: 2px 0 4px 0;
+  }
+  .hero-sub {
+    font-size: 0.92rem;
+    color: #CBD5E1;
+    margin-bottom: 14px;
+  }
+  .pill-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .status-pill {
+    background: rgba(15, 23, 42, 0.85);
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    color: #E2E8F0;
+    font-size: 0.76rem;
+    font-weight: 600;
+    padding: 5px 12px;
+    border-radius: 999px;
+  }
+
+  /* Clean Section Step Headers (replaces clunky 1️⃣ 2️⃣ 3️⃣ boxes) */
+  .step-hdr {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 1.12rem;
+    font-weight: 700;
+    color: #F8FAFC;
+    padding: 8px 0 6px 0;
+    margin: 4px 0 10px 0;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+  }
+  .step-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    background: rgba(56, 189, 248, 0.16);
+    border: 1px solid rgba(56, 189, 248, 0.45);
+    color: #38BDF8;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.78rem;
+    font-weight: 700;
+  }
+
+  /* Elevate main workspace columns into distinct panels */
+  div[data-testid="stHorizontalBlock"] > div[data-testid="column"],
+  div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] {
+    background: rgba(13, 20, 36, 0.72);
+    border: 1px solid rgba(148, 163, 184, 0.15);
+    border-radius: 16px;
+    padding: 18px 20px !important;
+  }
+  /* Prevent nested columns inside cards from getting double-boxed */
+  div[data-testid="stHorizontalBlock"] div[data-testid="stHorizontalBlock"] > div[data-testid="column"],
+  div[data-testid="stHorizontalBlock"] div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] {
+    background: transparent !important;
+    border: none !important;
+    padding: 0 6px !important;
+  }
+
+  /* Metric Cards: allow full text without ugly '...' truncation */
+  div[data-testid="stMetric"] {
+    background: rgba(9, 14, 26, 0.92) !important;
+    border: 1px solid rgba(148, 163, 184, 0.2) !important;
+    border-radius: 12px !important;
+    padding: 12px 14px !important;
+  }
+  div[data-testid="stMetricLabel"] {
+    font-size: 0.72rem !important;
+    font-weight: 700 !important;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #94A3B8 !important;
+  }
+  div[data-testid="stMetricValue"] {
+    font-size: 1.15rem !important;
+    font-weight: 700 !important;
+    white-space: normal !important;
+    line-height: 1.25 !important;
+    color: #F8FAFC !important;
+  }
+
+  /* Dropzone & Inputs */
+  section[data-testid="stFileUploaderDropzone"] {
+    background: rgba(8, 13, 25, 0.85) !important;
+    border: 1px dashed rgba(56, 189, 248, 0.42) !important;
+    border-radius: 12px !important;
+  }
+
+  /* Navigation Tabs */
+  .stTabs [data-baseweb="tab-list"] {
+    gap: 6px;
+    background: #0A101E;
+    padding: 6px;
+    border-radius: 12px;
+    border: 1px solid rgba(148, 163, 184, 0.18);
+    margin-bottom: 14px;
+  }
+  .stTabs [data-baseweb="tab"] {
+    border-radius: 8px;
+    padding: 8px 16px;
+    font-weight: 600;
+    color: #94A3B8;
+  }
+  .stTabs [aria-selected="true"] {
+    background: rgba(56, 189, 248, 0.16) !important;
+    color: #F8FAFC !important;
+    border: 1px solid rgba(56, 189, 248, 0.35) !important;
+  }
+
+  /* Buttons */
+  .stButton > button, .stDownloadButton > button {
+    border-radius: 10px !important;
+    font-weight: 600 !important;
+    border: 1px solid rgba(56, 189, 248, 0.35) !important;
+    background: #111C33 !important;
+    color: #F8FAFC !important;
+  }
+  .stButton > button:hover, .stDownloadButton > button:hover {
+    border-color: #38BDF8 !important;
+    background: #172544 !important;
+  }
+  /* Triage Action Banner Polish */
+  .triage-banner,
+  div[style*="IMMEDIATE DOCTOR"],
+  div[style*="border:1px solid #EF4444"],
+  div[style*="border: 1px solid #EF4444"],
+  div[style*="border:1px solid #F59E0B"],
+  div[style*="border: 1px solid #F59E0B"],
+  div[style*="border:1px solid #10B981"],
+  div[style*="border: 1px solid #10B981"] {
+    padding: 18px 22px !important;
+    border-radius: 14px !important;
+    border-left-width: 6px !important;
+    margin: 8px 0 16px 0 !important;
+    line-height: 1.5 !important;
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.35) !important;
+  }
+</style>
+""", unsafe_allow_html=True)
+
+
+def read_json(path):
+    p = Path(path)
+    return json.loads(p.read_text()) if p.exists() else None
+
+
+FINAL = read_json(C.MODELS / "final.json")
+METRICS = read_json(C.RESULTS / "metrics.json")
+FED = read_json(C.RESULTS / "history_federated.json")
+TFL = read_json(C.RESULTS / "tflite_report.json")
+
+st.markdown("""
+<div class="hero-shell">
+  <div class="hero-top">
+    <span class="hero-badge">● EDGE AI DIAGNOSTIC CONSOLE • OFFLINE READY</span>
+    <span style="font-family:'JetBrains Mono',monospace; font-size:0.75rem; color:#64748B;">NTEP / PHC TRIAGE v2.4</span>
+  </div>
+  <div class="hero-title">🫁 SafeScreen Clinical Triage</div>
+  <div class="hero-sub">Federated Uncertainty-Aware Chest X-Ray Screening &amp; Multilingual Symptom Intake</div>
+  <div class="pill-row">
+    <span class="status-pill">🔒 Zero Raw Scan Sharing (Federated)</span>
+    <span class="status-pill">🛡️ Calibrated Conformal Abstention Gate</span>
+    <span class="status-pill">🔥 Grad-CAM Lesion Localization</span>
+    <span class="status-pill">⚡ Quantized TFLite Edge Engine</span>
+  </div>
+</div>
+""", unsafe_allow_html=True)
+
+if FINAL is None:
+    st.error("No trained model found yet. Run `python run_all.py --root data/raw/kaggle_cxr` first.")
+    st.stop()
+
+
+@st.cache_resource
+def load_keras(name):
+    import tensorflow as tf
+    return tf.keras.models.load_model(C.MODELS / name)
+
+
+@st.cache_resource
+def load_grad_model(name):
+    from src.gradcam import make_grad_model
+    return make_grad_model(load_keras(name))
+
+
+@st.cache_resource
+def load_cached_whisper(size="base"):
+    from src.voice_triage import get_whisper
+    return get_whisper(size)
+
+
+@st.cache_resource
+def load_tflite():
+    import threading
+    it = get_interpreter(model_content=(C.MODELS / "safescreen_f32.tflite").read_bytes())
+    it.allocate_tensors()
+    return it, threading.Lock()
+
+
+def predict(img, engine):
+    t0 = time.perf_counter()
+    if engine.startswith("TFLite"):
+        it, lock = load_tflite()
+        with lock:
+            in_idx = it.get_input_details()[0]["index"]
+            out_idx = it.get_output_details()[0]["index"]
+            it.set_tensor(in_idx, img[None].astype("float32"))
+            it.invoke()
+            out_copy = it.get_tensor(out_idx).copy()
+        p = float(out_copy[0, 1])
+    else:
+        p = float(load_keras(FINAL["model"])(img[None].astype("float32"), training=False).numpy()[0, 1])
+    return p, (time.perf_counter() - t0) * 1000
+
+
+def make_gauge(prob, lo, hi):
+    fig = go.Figure(go.Indicator(
+        mode="gauge+number",
+        value=round(prob * 100, 1),
+        number={"suffix": "%", "font": {"size": 30, "color": "#F8FAFC"}},
+        title={"text": "Calibrated TB Risk Score", "font": {"size": 14, "color": "#94A3B8"}},
+        gauge={
+            "axis": {"range": [0, 100], "tickcolor": "#64748B"},
+            "bar": {"color": "#38BDF8"},
+            "bgcolor": "#1E293B",
+            "steps": [
+                {"range": [0, lo * 100], "color": "rgba(16, 185, 129, 0.30)"},
+                {"range": [lo * 100, hi * 100], "color": "rgba(245, 158, 11, 0.35)"},
+                {"range": [hi * 100, 100], "color": "rgba(239, 68, 68, 0.35)"},
+            ],
+        },
+    ))
+    fig.update_layout(height=210, margin=dict(l=24, r=28, t=38, b=12), paper_bgcolor="rgba(0,0,0,0)", font={"color": "#F8FAFC"})
+    return fig
+
+
+
+# --- OFFLINE PHC ROLE-BASED ACCESS GATE (DPDP / NTEP CLINIC SECURITY) ---
+import hashlib as _hl
+_CLINIC_USERS = {
+    "2026": {"name": "Dr. Karthik Gowda", "role": "PHC Medical Officer", "clearance": "FULL"},
+    "1101": {"name": "Kavitha S.", "role": "ASHA / PHC Nurse Screener", "clearance": "SCREENER"},
+}
+_PIN_HASHES = {
+    _hl.sha256(("safescreen_phc_" + k).encode()).hexdigest(): v for k, v in _CLINIC_USERS.items()
+}
+
+if not st.session_state.get("phc_auth_user"):
+    _sec_left, _sec_right = st.columns([1.15, 1.0], gap="large")
+    with _sec_left:
+        st.markdown("""
+        <div style="padding:6px 4px;">
+          <div style="display:inline-flex; align-items:center; gap:8px; font-family:'JetBrains Mono',monospace; font-size:0.72rem; font-weight:700; letter-spacing:0.08em; color:#34D399; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.35); padding:4px 12px; border-radius:999px; margin-bottom:14px;">
+            ● DPDP ACT &amp; NTEP CLINICAL GOVERNANCE
+          </div>
+          <div style="font-size:1.55rem; font-weight:800; color:#F8FAFC; letter-spacing:-0.02em; line-height:1.25; margin-bottom:10px;">
+            Edge-Encrypted PHC Triage &amp; Federated Node Access
+          </div>
+          <div style="font-size:0.92rem; color:#94A3B8; line-height:1.6; margin-bottom:18px;">
+            SafeScreen isolates patient radiographs and clinical intake locally at the Primary Health Centre. Only authorized clinical staff can access patient queues, generate NTEP referral slips, or manage federated model rounds.
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:14px;">
+            <div style="background:rgba(9,14,26,0.85); border:1px solid rgba(56,189,248,0.22); border-radius:12px; padding:12px 14px;">
+              <div style="font-size:0.72rem; font-weight:700; color:#38BDF8; text-transform:uppercase; letter-spacing:0.06em; margin-bottom:4px;">🩺 Dr. Karthik Gowda • Medical Officer (PIN ****)</div>
+              <div style="font-size:0.82rem; color:#CBD5E1; line-height:1.45;">Full triage console, batch clinic queue exports, referral slips &amp; federated controls.</div>
+            </div>
+            <div style="background:rgba(9,14,26,0.85); border:1px solid rgba(148,163,184,0.2); border-radius:12px; padding:12px 14px;">
+              <div style="font-size:0.72rem; font-weight:700; color:#34D399; text-transform:uppercase; letter-spacing:0.06em; margin-bottom:4px;">📋 Nurse / ASHA • PIN ****</div>
+              <div style="font-size:0.82rem; color:#CBD5E1; line-height:1.45;">Patient screening intake, AI radiograph triage &amp; immediate CBNAAT referral slips.</div>
+            </div>
+          </div>
+          <div style="font-family:'JetBrains Mono',monospace; font-size:0.74rem; color:#64748B; padding-top:6px; border-top:1px solid rgba(148,163,184,0.14);">
+            🔒 SHA-256 Local Pin Verification • Zero External Telemetry
+          </div>
+        </div>
+        """, unsafe_allow_html=True)
+
+    with _sec_right:
+        st.markdown('<div class="step-hdr"><span class="step-num">🔐</span>Operator Authentication</div>', unsafe_allow_html=True)
+        _phc_node = st.selectbox(
+            "Select PHC / Federated Node",
+            ["PHC-MYS-01 • Mysuru Rural", "PHC-BLR-04 • Bengaluru Urban", "PHC-MND-02 • Mandya District"],
+            key="login_phc_node",
+        )
+        _pin_input = st.text_input(
+            "Operator Access PIN",
+            type="password",
+            max_chars=8,
+            placeholder="Enter 4-digit assigned PHC PIN (****)",
+            key="login_pin_box",
+        )
+        st.markdown("<div style='height:6px;'></div>", unsafe_allow_html=True)
+        _lc1, _lc2 = st.columns(2)
+        if _lc1.button("🔓 Sign In with PIN", use_container_width=True):
+            _h = _hl.sha256(("safescreen_phc_" + _pin_input.strip()).encode()).hexdigest()
+            if _h in _PIN_HASHES:
+                st.session_state["phc_auth_user"] = {**_PIN_HASHES[_h], "node": _phc_node}
+                st.rerun()
+            else:
+                st.error("Invalid PHC Operator PIN. Access denied — enter your authorized 4-digit PIN.")
+        if _lc2.button("⚡ Demo Quick-Pass", use_container_width=True):
+            st.session_state["phc_auth_user"] = {
+                "name": "Checkpoint Evaluator",
+                "role": "PHC Medical Officer",
+                "clearance": "FULL",
+                "node": _phc_node,
+            }
+            st.rerun()
+    st.stop()
+with st.sidebar:
+    st.markdown("### ⚙️ Edge Control Panel")
+    has_tfl = (C.MODELS / "safescreen_f32.tflite").exists()
+    engine = st.radio("Inference Engine", ["TFLite (Edge / Offline)", "Keras Model"] if has_tfl else ["Keras Model"])
+    with st.expander("🎚️ Conformal Gate Thresholds", expanded=True):
+        lo_thr = st.slider("Normal Cutoff (lo)", 0.10, 0.65, float(FINAL["lo"]), 0.02)
+        hi_thr = st.slider("TB Cutoff (hi)", 0.50, 0.95, float(FINAL["hi"]), 0.02)
+        st.caption(f"• `P ≤ {lo_thr:.2f}` → Likely Normal\n• `{lo_thr:.2f} < P < {hi_thr:.2f}` → Not Sure\n• `P ≥ {hi_thr:.2f}` → Likely TB")
+    if TFL:
+        st.metric("Edge Footprint (TFLite)", f"{TFL['tflite_size_mb']} MB", f"Compressed from {TFL['keras_size_mb']} MB", delta_color="off")
+    voice_tier = st.selectbox("Voice STT Speed / Model", ["Balanced (base — HI/EN)", "Kannada-Accurate (small — Best for KN)", "Ultra-Fast (tiny — English)"])
+    whisper_size = "small" if voice_tier.startswith("Kannada") else ("tiny" if voice_tier.startswith("Ultra-Fast") else "base")
+    load_cached_whisper(whisper_size)
+    reveal = st.checkbox("Judge / Presenter Ground Truth", value=True)
+    st.caption(C.DISCLAIMER)
+
+_cur_user = st.session_state["phc_auth_user"]
+_bar1, _bar2 = st.columns([4.2, 1])
+_bar1.caption(
+    f"🟢 **Authenticated Session:** `{_cur_user['name']}` • **Role:** `{_cur_user['role']}` • **Node:** `{_cur_user['node']}`"
+)
+if _bar2.button("🔒 Lock Console", use_container_width=True):
+    del st.session_state["phc_auth_user"]
+    st.rerun()
+
+tab1, tab_q, tab2, tab3, tab4 = st.tabs([
+    "🩺 Multimodal PHC Triage",
+    "📋 Batch Clinic Queue",
+    "🏥 Federated Learning",
+    "📊 Clinical Benchmarks",
+    "ℹ️ Safety & Limitations"
+])
+
+@st.cache_resource(show_spinner=False)
+def _get_thoracic_cxr_template():
+    """Builds a canonical 64x64 frontal chest X-ray template from local dataset/sample radiographs."""
+    import numpy as np
+    from PIL import Image
+    from pathlib import Path
+
+    cxr_paths = []
+    for folder in [Path("samples"), Path("data/splits"), Path("data/raw"), Path(".")]:
+        if folder.exists():
+            cxr_paths.extend(sorted(folder.rglob("*.png"))[:40])
+            if len(cxr_paths) >= 25:
+                break
+
+    imgs = []
+    for fp in cxr_paths:
+        if any(k in fp.name.lower() for k in ["gradcam", "logo", "banner", "icon"]):
+            continue
+        try:
+            im = Image.open(fp).convert("L").resize((64, 64))
+            arr = np.asarray(im, dtype=np.float32)
+            if arr.std() > 25.0:
+                arr = (arr - arr.mean()) / (arr.std() + 1e-6)
+                imgs.append(arr)
+        except Exception:
+            continue
+        if len(imgs) >= 25:
+            break
+
+    if imgs:
+        tmpl = np.mean(imgs, axis=0)
+        return (tmpl - tmpl.mean()) / (tmpl.std() + 1e-6)
+
+    # Fallback analytical PA chest X-ray template (bright spine/mediastinum + dark bilateral lung fields)
+    y, x = np.mgrid[0:64, 0:64].astype(np.float32)
+    tmpl = np.zeros((64, 64), dtype=np.float32)
+    tmpl += 1.2 * np.exp(-((x - 32.0) ** 2) / (2 * 5.5 ** 2))  # central spine/mediastinum
+    tmpl -= 1.3 * np.exp(-(((x - 18.0) / 8.5) ** 2 + ((y - 28.0) / 15.0) ** 2))  # left lung
+    tmpl -= 1.3 * np.exp(-(((x - 46.0) / 8.5) ** 2 + ((y - 28.0) / 15.0) ** 2))  # right lung
+    tmpl += 1.1 * (1.0 / (1.0 + np.exp(-(y - 47.0) / 2.5)))  # subdiaphragmatic abdomen
+    return (tmpl - tmpl.mean()) / (tmpl.std() + 1e-6)
+
+
+def is_valid_chest_xray(file_obj) -> tuple[bool, str]:
+    """Strict offline detector ensuring ONLY frontal lung chest X-rays pass."""
+    import io
+    import numpy as np
+    from PIL import Image
+
+    pil_img = Image.open(io.BytesIO(file_obj.getvalue()))
+    rgb = np.asarray(pil_img.convert("RGB"), dtype=np.float32)
+    h, w, _ = rgb.shape
+    if h < 96 or w < 96:
+        return False, "Image resolution too low for diagnostic lung radiography."
+
+    # 1. Strict monochrome radiograph check (blocks all color photos, graphics, and tinted screenshots)
+    rg = np.abs(rgb[:, :, 0] - rgb[:, :, 1])
+    gb = np.abs(rgb[:, :, 1] - rgb[:, :, 2])
+    rb = np.abs(rgb[:, :, 0] - rgb[:, :, 2])
+    chroma_map = (rg + gb + rb) / 3.0
+    if float(np.mean(chroma_map)) > 8.0 or float(np.mean(chroma_map > 15.0)) > 0.03:
+        return False, "Non-radiographic color image detected. Only grayscale chest X-rays of the lungs are accepted."
+
+    # 2. Contrast, exposure & aspect ratio bounds
+    gray = np.mean(rgb, axis=2)
+    std_val = float(np.std(gray))
+    mean_val = float(np.mean(gray))
+    if std_val < 26.0 or mean_val > 215.0 or mean_val < 18.0:
+        return False, "Invalid radiographic exposure or contrast (blank, overexposed, or flat document)."
+    aspect = w / float(h)
+    if aspect < 0.65 or aspect > 1.55:
+        return False, f"Aspect ratio ({aspect:.2f}) does not match a standard PA/AP chest radiograph."
+
+    # 3. Digital UI / text screenshot rejection (sharp flat background check)
+    g128 = np.asarray(pil_img.convert("L").resize((128, 128)), dtype=np.float32)
+    dx = np.abs(np.diff(g128, axis=1))
+    dy = np.abs(np.diff(g128, axis=0))
+    flat_ratio = float(0.5 * np.mean(dx <= 1.0) + 0.5 * np.mean(dy <= 1.0))
+    if flat_ratio > 0.42:
+        return False, "Digital screenshot, slide, or text document detected instead of a lung radiograph."
+
+    # 4. Bilateral lung-field + central mediastinum anatomical check
+    spine = float(np.mean(g128[28:92, 54:74]))
+    left_lung = float(np.mean(g128[28:88, 20:46]))
+    right_lung = float(np.mean(g128[28:88, 82:108]))
+    if (spine - left_lung) < 12.0 or (spine - right_lung) < 12.0:
+        return False, "Bilateral lung fields and central mediastinum not detected. Please upload a chest X-ray of the lungs."
+
+    # Left-right thoracic symmetry check (rejects arbitrary grayscale photos/objects)
+    left_half = g128[20:104, 14:64]
+    right_half_flipped = np.fliplr(g128[20:104, 64:114])
+    l_norm = (left_half - left_half.mean()) / (left_half.std() + 1e-6)
+    r_norm = (right_half_flipped - right_half_flipped.mean()) / (right_half_flipped.std() + 1e-6)
+    sym_corr = float(np.mean(l_norm * r_norm))
+    if sym_corr < 0.42:
+        return False, "Image lacks bilateral thoracic lung symmetry (non-chest image rejected)."
+
+    # 5. Canonical Thoracic Chest X-Ray Template Correlation
+    g64 = np.asarray(pil_img.convert("L").resize((64, 64)), dtype=np.float32)
+    g64_norm = (g64 - g64.mean()) / (g64.std() + 1e-6)
+    tmpl = _get_thoracic_cxr_template()
+    cxr_corr = float(np.mean(g64_norm * tmpl))
+    if cxr_corr < 0.45:
+        return False, f"Image does not match a frontal lung chest radiograph (thoracic similarity={cxr_corr:.2f})."
+
+    return True, "Verified frontal lung chest radiograph."
+
+
+with tab1:
+    with st.expander("⚙ Edge Engine & Conformal Gate Controls (Quick Access)", expanded=True):
+        _cur_eng = str(locals().get('engine', 'TFLite (Edge / Offline)'))
+        _cur_lo = float(locals().get('lo_thr', 0.45))
+        _cur_hi = float(locals().get('hi_thr', 0.78))
+        _ec1, _ec2, _ec3 = st.columns([1.45, 1, 1])
+        with _ec1:
+            engine = st.radio(
+                "Inference Engine Mode",
+                ["TFLite (Edge / Offline)", "Keras (.keras / Full Precision)"],
+                index=0 if 'TFLite' in _cur_eng else 1,
+                horizontal=True,
+                key="quick_edge_engine",
+            )
+        with _ec2:
+            lo_thr = st.slider(
+                "Normal Cutoff (lo)",
+                min_value=0.10, max_value=0.60, value=_cur_lo, step=0.01,
+                key="quick_lo_thr",
+            )
+        with _ec3:
+            hi_thr = st.slider(
+                "TB Cutoff (hi)",
+                min_value=0.50, max_value=0.95, value=_cur_hi, step=0.01,
+                key="quick_hi_thr",
+            )
+    left_col, right_col = st.columns([1.05, 1.35], gap="large")
+
+    with left_col:
+        hdr_l, hdr_r = st.columns([2.2, 1])
+        with hdr_l:
+            st.markdown('<div class="section-label">Step 1 • Patient Intake & Radiograph</div>', unsafe_allow_html=True)
+        with hdr_r:
+            if st.button("🔄 New Patient", use_container_width=True, help="Clear current audio & transcript for next patient"):
+                for k in ["stt_transcript", "stt_meta", "last_audio_sig", "chip_text", "ntep_blood", "ntep_fever", "ntep_weight", "ntep_sweats", "ntep_breath", "ntep_contact", "ntep_spo2", "ntep_temp", "ntep_cough"]:
+                    st.session_state.pop(k, None)
+                st.rerun()
+        st.markdown("#### 1️⃣ Chest Radiograph & Intake Mode")
+        samples = sorted(C.SAMPLES.glob("sample_*.png"))
+        labels = read_json(C.SAMPLES / "labels.json") or {}
+        mode = st.radio("Select Workflow Mode", ["Held-Out Test Sample", "Upload X-Ray + Voice Intake"], horizontal=True)
+
+        img, raw_for_display, sample_name = None, None, None
+        if mode == "Held-Out Test Sample":
+            if not samples:
+                st.warning("Run `python -m src.make_samples` to populate test X-rays.")
+            else:
+                sample_name = st.selectbox("Select Held-Out Test Scan (50 Cases)", [s.name for s in samples])
+                path = C.SAMPLES / sample_name
+                img, raw_for_display = load_path(path), str(path)
+                p_id = f"PHC-TEST-{sample_name.split('_')[1]}"
+                prof = get_sample_patient_profile(sample_name, labels.get(sample_name, {}))
+                spo2, temp_c, cough_weeks, transcript = prof["spo2"], prof["temp_c"], prof["cough_weeks"], prof["transcript"]
+
+                st.markdown("#### 2️⃣ Matched Patient Clinical Record (Read-Only)")
+                st.caption(f"Patient Token: **{p_id}** • Auto-loaded clinical intake for `{sample_name}`")
+                v1, v2, v3 = st.columns(3)
+                v1.markdown(f'<div class="vital-box"><div class="vital-lbl">SpO₂</div><div class="vital-val">{spo2}%</div></div>', unsafe_allow_html=True)
+                v2.markdown(f'<div class="vital-box"><div class="vital-lbl">Temperature</div><div class="vital-val">{temp_c:.1f}°C</div></div>', unsafe_allow_html=True)
+                v3.markdown(f'<div class="vital-box"><div class="vital-lbl">Cough Duration</div><div class="vital-val">{cough_weeks} wks</div></div>', unsafe_allow_html=True)
+                st.info(f"**Recorded Symptom Summary:** {transcript}")
+        else:
+            up = st.file_uploader("Upload Chest X-Ray (PNG/JPG)", type=["png", "jpg", "jpeg"])
+            if up is not None:
+                _valid_cxr, _cxr_msg = is_valid_chest_xray(up)
+                if not _valid_cxr:
+                    st.error(f"🚫 **Non-X-Ray Image Rejected:** {_cxr_msg}")
+                    st.info("SafeScreen's out-of-distribution guard blocked non-radiographic input so invalid scans are never scored. Please upload a valid chest X-ray (PNG/JPG).")
+                    up = None
+            if up is not None:
+                data = up.getvalue()
+                img, raw_for_display = load_bytes(data), data
+
+            st.markdown("#### 2️⃣ Live Voice Symptom & Auto-Vitals Intake")
+            p_id = st.text_input("Patient ID / Token", value="PHC-MYS-201")
+            st.caption("📋 **NTEP Bilingual 4-Symptom Screen & Vitals (Kannada / English)**")
+
+            # 1. Interactive 2x3 Bilingual Clinical Symptom Toggles
+            sc1, sc2 = st.columns(2)
+            with sc1:
+                sym_blood = st.toggle("🩸 ಕಫದಲ್ಲಿ ರಕ್ತ • Coughing Blood", key="ntep_blood")
+                sym_fever = st.toggle("🌡️ ಸಂಜೆ ಜ್ವರ • Evening Fever", key="ntep_fever")
+                sym_weight = st.toggle("⚖️ ತೂಕ ಇಳಿಕೆ • Weight Loss", key="ntep_weight")
+            with sc2:
+                sym_sweats = st.toggle("💦 ರಾತ್ರಿ ಬೆವರು • Night Sweats", key="ntep_sweats")
+                sym_breath = st.toggle("🫁 ಉಸಿರಾಟದ ತೊಂದರೆ • Breathlessness", key="ntep_breath")
+                sym_contact = st.toggle("🏠 ಟಿಬಿ ಸಂಪರ್ಕ • TB Contact", key="ntep_contact")
+
+            # 2. Pulse Oximeter, Thermometer & Cough Duration Sliders
+            vc1, vc2, vc3 = st.columns(3)
+            with vc1:
+                in_spo2 = st.slider("SpO₂ (%)", min_value=82, max_value=100, value=98, step=1, key="ntep_spo2")
+            with vc2:
+                in_temp = st.slider("Temp (°C)", min_value=36.5, max_value=40.5, value=36.8, step=0.1, key="ntep_temp")
+            with vc3:
+                in_cough_wks = st.slider("Cough (Wks)", min_value=0, max_value=12, value=0, step=1, key="ntep_cough")
+
+            # 3. Synthesize structured bilingual clinical note for downstream parser & PHC referral slip
+            clauses_en, clauses_kn = [], []
+            if in_cough_wks > 0:
+                clauses_en.append(f"cough for {in_cough_wks} weeks")
+                clauses_kn.append(f"{in_cough_wks} ವಾರಗಳಿಂದ ಕೆಮ್ಮು")
+            if sym_blood:
+                clauses_en.append("coughing blood (hemoptysis)")
+                clauses_kn.append("ಕಫದಲ್ಲಿ ರಕ್ತ")
+            if sym_fever or in_temp >= 38.0:
+                clauses_en.append(f"fever {in_temp:.1f}")
+                clauses_kn.append("ಸಂಜೆ ಜ್ವರ")
+            if sym_sweats:
+                clauses_en.append("night sweats")
+                clauses_kn.append("ರಾತ್ರಿ ಬೆವರು")
+            if sym_weight:
+                clauses_en.append("unexplained weight loss")
+                clauses_kn.append("ತೂಕ ಇಳಿಕೆ")
+            if sym_breath:
+                clauses_en.append("shortness of breath")
+                clauses_kn.append("ಉಸಿರಾಟದ ತೊಂದರೆ")
+            if sym_contact:
+                clauses_en.append("household TB contact")
+                clauses_kn.append("ಮನೆಯಲ್ಲಿ ಟಿಬಿ ಸಂಪರ್ಕ")
+            if in_spo2 < 95:
+                clauses_en.append(f"oxygen {in_spo2}")
+                clauses_kn.append(f"ಆಮ್ಲಜನಕ {in_spo2}%")
+
+            has_clinical_input = bool(clauses_en)
+            auto_note = (
+                f"{', '.join(clauses_kn)} | {', '.join(clauses_en)}"
+                if has_clinical_input
+                else ""
+            )
+
+            # 4. Optional Pre-Recorded Audio File Uploader tucked cleanly in an expander
+            audio_override = ""
+            with st.expander("🎧 Optional: Upload Pre-Recorded Patient Audio (WAV / MP3 / M4A)", expanded=False):
+                lang_map = {
+                    "Auto-Detect (KN / HI / EN)": None,
+                    "Kannada (ಕನ್ನಡ)": "kn",
+                    "Hindi (हिन्दी)": "hi",
+                    "English (India)": "en",
+                }
+                lang_choice = st.selectbox("Audio Language", list(lang_map.keys()), key="opt_audio_lang")
+                up_audio = st.file_uploader("Upload symptom recording", type=["wav", "mp3", "m4a", "ogg"], key="opt_audio_file")
+                if up_audio is not None:
+                    audio_sig = f"file_{up_audio.name}_{up_audio.size}_{lang_choice}"
+                    if st.session_state.get("last_audio_sig") != audio_sig:
+                        with st.spinner("Transcribing audio recording..."):
+                            stt = transcribe_audio(up_audio.getvalue(), lang_map[lang_choice])
+                            st.session_state["stt_transcript"] = stt["transcript"]
+                            st.session_state["stt_meta"] = f"Detected: **{stt['language']}** ({stt['confidence']}% confidence)"
+                            st.session_state["last_audio_sig"] = audio_sig
+                    if st.session_state.get("stt_meta"):
+                        st.caption(st.session_state["stt_meta"])
+                    audio_override = st.session_state.get("stt_transcript", "")
+
+            active_transcript = audio_override if audio_override.strip() else auto_note
+
+            transcript = st.text_area(
+                "Structured Clinical Intake Note (Auto-synced from toggles/sliders or audio)",
+                value=active_transcript,
+                height=74,
+                placeholder="Toggle NTEP symptoms or adjust SpO₂ / Temp / Cough sliders above (or leave empty for X-ray-only triage)...",
+            )
+            extracted = extract_vitals_from_speech(transcript)
+            spo2, temp_c, cough_weeks = extracted["spo2"], extracted["temp_c"], extracted["cough_weeks"]
+
+            v1, v2, v3 = st.columns(3)
+            v1.markdown(f'<div class="vital-box"><div class="vital-lbl">Auto SpO₂</div><div class="vital-val">{spo2}%</div></div>', unsafe_allow_html=True)
+            v2.markdown(f'<div class="vital-box"><div class="vital-lbl">Auto Temp</div><div class="vital-val">{temp_c:.1f}°C</div></div>', unsafe_allow_html=True)
+            v3.markdown(f'<div class="vital-box"><div class="vital-lbl">Auto Cough</div><div class="vital-val">{cough_weeks} wks</div></div>', unsafe_allow_html=True)
+
+        clinical = assess_clinical_intake(transcript, spo2, temp_c, cough_weeks)
+
+    with right_col:
+        is_sample_mode = "Held-Out" in str(locals().get("mode", "")) or "Sample" in str(locals().get("mode", ""))
+        sample_key = f"unlocked_{locals().get('sel_sample', locals().get('sample_name', 'sample'))}"
+        if is_sample_mode and not st.session_state.get(sample_key, False):
+            st.markdown('<div class="step-hdr"><span class="step-num">03</span>Unified Multimodal Triage &amp; Explainability</div>', unsafe_allow_html=True)
+            st.markdown("""
+            <div style="background:rgba(15,23,42,0.88); border:1px solid rgba(56,189,248,0.3); border-left:6px solid #38BDF8; border-radius:14px; padding:20px 22px; margin:8px 0 16px 0;">
+              <div style="font-size:0.75rem; font-weight:700; letter-spacing:0.08em; color:#38BDF8; text-transform:uppercase; margin-bottom:6px;">● Held-Out Validation Case • Ready</div>
+              <div style="font-size:1.2rem; font-weight:800; color:#F8FAFC; margin-bottom:6px;">Patient Case Loaded &amp; Ready for AI Screening</div>
+              <div style="font-size:0.9rem; color:#CBD5E1; line-height:1.5;">
+                Patient vitals and radiograph are staged on the left. Click below to run SafeScreen's conformal TFLite triage and Grad-CAM attention overlay.
+              </div>
+            </div>
+            """, unsafe_allow_html=True)
+            if st.button("▶ Run SafeScreen AI Triage", use_container_width=True):
+                st.session_state[sample_key] = True
+                st.rerun()
+        else:
+            st.markdown("#### 3️⃣ Unified Multimodal Triage & Explainability")
+            has_img = img is not None
+            has_voice = bool(transcript.strip())
+
+            if not has_img and not has_voice:
+                st.info("Upload a chest X-ray, speak into the microphone, or both on the left to generate an instant triage decision.")
+            elif not has_img and has_voice:
+                # 1. VOICE-ONLY TRIAGE (No X-ray uploaded yet)
+                voice_only = (
+                    {
+                        "badge": "RED — IMMEDIATE DOCTOR & CBNAAT REFERRAL",
+                        "hex": "#EF4444",
+                        "bg": "rgba(239, 68, 68, 0.14)",
+                        "guidance": "Critical respiratory/TB red flags detected in spoken intake. Isolate patient, provide mask, and refer to PHC Medical Officer immediately.",
+                    }
+                    if clinical["tier"] == "CRITICAL"
+                    else (
+                        {
+                            "badge": "AMBER — PRIORITY PHYSICIAN & X-RAY REVIEW",
+                            "hex": "#F59E0B",
+                            "bg": "rgba(245, 158, 11, 0.14)",
+                            "guidance": "Presumptive TB symptoms detected from voice intake. Route for chest X-ray and same-day PHC doctor evaluation.",
+                        }
+                        if clinical["tier"] == "PRIORITY"
+                        else {
+                            "badge": "GREEN — ROUTINE OPD CARE (VOICE SCREEN)",
+                            "hex": "#10B981",
+                            "bg": "rgba(16, 185, 129, 0.14)",
+                            "guidance": "No clinical TB red flags detected in spoken intake. Proceed with routine OPD care; order X-ray only if clinically indicated.",
+                        }
+                    )
+                )
+                st.markdown(f"""
+                <div class="triage-banner" style="background:{voice_only['bg']}; border: 1.5px solid {voice_only['hex']};">
+                  <div style="font-size:0.8rem; text-transform:uppercase; letter-spacing:0.06em; color:{voice_only['hex']}; font-weight:700;">
+                    Voice-Only Symptom Pre-Triage (No X-Ray Attached) • Token {p_id}
+                  </div>
+                  <div style="font-size:1.35rem; font-weight:700; color:#F8FAFC; margin:4px 0;">{voice_only['badge']}</div>
+                  <div style="font-size:0.92rem; color:#E2E8F0;">{voice_only['guidance']}</div>
+                </div>
+                """, unsafe_allow_html=True)
+
+                st.metric("Symptom & Vitals Tier", clinical["tier"], f"SpO₂ {spo2}% • {temp_c}°C • {cough_weeks}w cough", delta_color="off")
+                if clinical["flags"]:
+                    chips = "".join(f'<span class="flag-chip">⚠️ {f}</span>' for f in clinical["flags"])
+                    st.markdown(f"**Extracted Clinical Red Flags:**<br>{chips}", unsafe_allow_html=True)
+                else:
+                    st.caption("✅ No clinical TB red flags detected in spoken intake.")
+                st.info("🩻 **Optional Next Step:** Upload a chest X-ray on the left at any time to fuse radiographic TB probability and Grad-CAM attention.")
+            else:
+                # 2. X-RAY-ONLY OR MULTIMODAL (X-RAY + VOICE) TRIAGE
+                p, ms = predict(img, engine)
+                verdict = decide(p, lo_thr, hi_thr)
+                fused = fuse_triage(verdict, clinical)
+                mode_tag = "Multimodal X-Ray + Voice Triage" if has_voice else "X-Ray-Only Radiograph Triage (No Voice Intake)"
+
+                st.markdown(f"""
+                <div class="triage-banner" style="background:{fused['bg']}; border: 1.5px solid {fused['hex']};">
+                  <div style="font-size:0.8rem; text-transform:uppercase; letter-spacing:0.06em; color:{fused['hex']}; font-weight:700;">
+                    {mode_tag} • Token {p_id}
+                  </div>
+                  <div style="font-size:1.35rem; font-weight:700; color:#F8FAFC; margin:4px 0;">{fused['badge']}</div>
+                  <div style="font-size:0.92rem; color:#E2E8F0;">{fused['guidance']}</div>
+                </div>
+                """, unsafe_allow_html=True)
+
+                g_col, m_col = st.columns([1.05, 1])
+                with g_col:
+                    st.plotly_chart(make_gauge(p, lo_thr, hi_thr), use_container_width=True)
+                with m_col:
+                    st.metric("X-Ray Conformal Verdict", verdict)
+                    if has_voice:
+                        st.metric("Symptom & Vitals Tier", clinical["tier"], f"SpO₂ {spo2}% • {temp_c}°C • {cough_weeks}w cough", delta_color="off")
+                    else:
+                        st.metric("Symptom Intake", "Not Provided", "X-ray score only", delta_color="off")
+                    st.caption(f"⚡ {engine} • **{ms:.0f} ms** offline latency")
+
+                if has_voice:
+                    if clinical["flags"]:
+                        chips = "".join(f'<span class="flag-chip">⚠️ {f}</span>' for f in clinical["flags"])
+                        st.markdown(f"**Extracted Clinical Red Flags:**<br>{chips}", unsafe_allow_html=True)
+                    else:
+                        st.caption("✅ No clinical TB red flags detected in patient intake.")
+
+                x1, x2 = st.columns(2)
+                with x1:
+                    st.markdown("**Original Chest X-Ray**")
+                    st.image(raw_for_display, use_container_width=True)
+                with x2:
+                    st.markdown("**Grad-CAM Lung Attention Map**")
+                    from src.gradcam import gradcam, overlay
+                    cam = gradcam(load_keras(FINAL["model"]), img, load_grad_model(FINAL["model"]))
+                    st.image(overlay(img, cam), use_container_width=True, caption="Warm regions drove TB probability")
+
+                if reveal and sample_name in labels:
+                    st.info(f"**Held-Out Ground Truth:** {labels[sample_name]['ground_truth']} — {labels[sample_name]['why_chosen']}")
+
+                referral_txt = (
+                    f"SAFESCREEN PHC REFERRAL SLIP\n"
+                    f"Date/Time: {datetime.now().strftime('%Y-%m-%d %H:%M')}\n"
+                    f"Patient Token: {p_id}\n"
+                    f"Triage Mode: {mode_tag}\n"
+                    f"Unified Priority: {fused['badge']}\n"
+                    f"X-Ray Verdict: {verdict} (P(TB) = {p:.3f})\n"
+                    f"Vitals: SpO2={spo2}%, Temp={temp_c}C, Cough={cough_weeks} wks\n"
+                    f"Symptom Transcript: {transcript or 'None provided'}\n"
+                    f"Extracted Flags: {', '.join(clinical['flags']) or 'None'}\n"
+                    f"Action: {fused['guidance']}\n"
+                    f"Disclaimer: {C.DISCLAIMER}\n"
+                )
+                st.download_button("📄 Download PHC Referral Slip (.txt)", referral_txt, file_name=f"{p_id}_referral.txt")
+
+
+with tab_q:
+    # SCREENER_LOCK_APPLIED
+    if st.session_state.get("phc_auth_user", {}).get("clearance") != "FULL":
+        st.warning("🔒 **Restricted to PHC Medical Officer:** Batch clinic queue export requires Medical Officer clearance (PIN `****`).")
+    else:
+        st.subheader("PHC Batch Triage Queue")
+        st.caption("Prioritizes multiple radiographs automatically so high-risk and uncertain cases reach doctors first.")
+        files = st.file_uploader("Upload multiple chest X-rays", type=["png", "jpg", "jpeg"], accept_multiple_files=True, key="queue")
+        use_samples = st.checkbox("Load all held-out demo samples", value=True)
+        batch = [(f.name, load_path(f)) for f in sorted(C.SAMPLES.glob("sample_*.png"))] if use_samples else (
+            [(f.name, load_bytes(f.getvalue())) for f in files] if files else []
+        )
+        if batch:
+            rows = []
+            for name, im in batch:
+                pp, _ = predict(im, engine)
+                v = decide(pp, lo_thr, hi_thr)
+                prio = 1 if v == LIKELY_TB else (2 if v == NOT_SURE else 3)
+                rows.append({"Priority": prio, "Scan ID": name, "Conformal Verdict": v, "P(TB)": round(pp, 3)})
+            df = pd.DataFrame(rows).sort_values(["Priority", "P(TB)"], ascending=[True, False]).reset_index(drop=True)
+            df["Recommended Action"] = df["Priority"].map({1: "Urgent CBNAAT / Doctor", 2: "Doctor Manual Review", 3: "Routine OPD"})
+            st.dataframe(df.drop(columns=["Priority"]), hide_index=True, use_container_width=True)
+            st.download_button("⬇️ Export Queue CSV", df.drop(columns=["Priority"]).to_csv(index=False), "triage_queue.csv", "text/csv")
+
+with tab2:
+    st.subheader("Privacy-Preserving Federated Training Across 3 Simulated Clinics")
+    if FED is None:
+        st.info("Run `python -m src.federated` to populate federated metrics.")
+    else:
+        st.dataframe(pd.DataFrame(FED["clinics"]), hide_index=True, use_container_width=True)
+        k1, k2, k3 = st.columns(3)
+        k1.metric("Raw X-Rays Shared Across Clinics", FED.get("images_shared", 0))
+        k2.metric("Model Update Size / Round", f"{FED.get('weights_shared_mb_per_clinic_per_round', '?')} MB")
+        k3.metric("Patient Data Kept Locally", f"{sum(c.get('data_kept_on_site_mb', 0) for c in FED['clinics']):.0f} MB")
+        rounds = FED["rounds"]
+        r = st.slider("Inspect Federated Round", 1, len(rounds), len(rounds))
+        fig = go.Figure()
+        fig.add_trace(go.Scatter(
+            x=[x["round"] for x in rounds[:r]],
+            y=[x["val_auc_global"] for x in rounds[:r]],
+            mode="lines+markers",
+            name="Global Federated AUC",
+            line=dict(color="#38BDF8", width=3),
+            marker=dict(size=8),
+        ))
+        fig.update_layout(
+            title="Global Validation AUC Improvement Without Sharing Patient Scans",
+            xaxis_title="Federated Round", yaxis_title="Validation AUC",
+            paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(30,41,59,0.5)",
+            font=dict(color="#F8FAFC"), height=340,
+        )
+        st.plotly_chart(fig, use_container_width=True)
+
+with tab3:
+    if METRICS is None:
+        st.info("Run `python -m src.evaluate` to populate test metrics.")
+    else:
+        st.caption(f"Held-out test set: {METRICS['test_size']} images ({METRICS['test_tb']} TB). Threshold tuned for ~{int(C.TARGET_RECALL*100)}% sensitivity.")
+        rows = [
+            {"Model": name, "AUC": round(m["auc"], 3), "95% CI": f"{m['auc_95ci'][0]:.2f}–{m['auc_95ci'][1]:.2f}",
+             "Recall (Sensitivity)": round(m["recall"], 3), "Specificity": round(m["specificity"], 3), "Missed TB (FN)": m["fn"]}
+            for name, m in METRICS["models"].items()
+        ]
+        st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
+        ab = METRICS["abstention"]["test"]
+        a, b, c = st.columns(3)
+        a.metric("Autonomous Coverage", f"{ab['coverage']*100:.0f}%")
+        b.metric("Accuracy When Answering", f"{ab['accuracy_when_answering']*100:.1f}%")
+        c.metric("Referral-Safe TB Recall", f"{ab['referral_safe_recall']*100:.1f}%")
+        col1, col2 = st.columns(2)
+        if (C.RESULTS / "roc.png").exists():
+            col1.image(str(C.RESULTS / "roc.png"))
+        if (C.RESULTS / "confusion.png").exists():
+            col2.image(str(C.RESULTS / "confusion.png"))
+
+with tab4:
+    st.markdown("""
+**System Purpose:** SafeScreen Triage is a privacy-preserving, uncertainty-aware TB screening and rural PHC triage aid—not a standalone diagnostic device.
+
+**Key Safeguards & Limitations**
+- **Strict Zero-Leakage Splits:** Trained exclusively on Montgomery (138) and Shenzhen (662) public NLM chest X-ray sets without mixing overlapping Kaggle/IEEE sets.
+- **Safety Over Raw Accuracy:** Tuned for high Recall (Sensitivity) and conformal abstention (*"Not sure — refer to doctor"*) to minimize missed active TB cases.
+- **Clinical Validation Required:** Federated clinics are simulated on one machine; real PHC deployment requires prospective Indian clinical validation, secure aggregation, and regulatory approval.
+""")

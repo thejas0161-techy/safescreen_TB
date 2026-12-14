@@ -1,0 +1,233 @@
+{
+  "models": {
+    "Clinic 1 alone": {
+      "threshold": 0.12106388062238693,
+      "auc": 0.7224566338490389,
+      "recall": 0.9620253164556962,
+      "specificity": 0.1111111111111111,
+      "precision": 0.5135135135135135,
+      "accuracy": 0.53125,
+      "tn": 9,
+      "fp": 72,
+      "fn": 3,
+      "tp": 76,
+      "auc_95ci": [
+        0.6425712848297215,
+        0.8079333333333333
+      ],
+      "at_default_0.5": {
+        "threshold": 0.5,
+        "auc": 0.7224566338490389,
+        "recall": 0.6329113924050633,
+        "specificity": 0.691358024691358,
+        "precision": 0.6666666666666666,
+        "accuracy": 0.6625,
+        "tn": 56,
+        "fp": 25,
+        "fn": 29,
+        "tp": 50
+      },
+      "per_source": {
+        "Montgomery": {
+          "threshold": 0.12106388062238693,
+          "auc": 0.8385416666666666,
+          "recall": 0.9166666666666666,
+          "specificity": 0.4375,
+          "precision": 0.55,
+          "accuracy": 0.6428571428571429,
+          "tn": 7,
+          "fp": 9,
+          "fn": 1,
+          "tp": 11
+        },
+        "Shenzhen": {
+          "threshold": 0.12106388062238693,
+          "auc": 0.6950631458094144,
+          "recall": 0.9701492537313433,
+          "specificity": 0.03076923076923077,
+          "precision": 0.5078125,
+          "accuracy": 0.5075757575757576,
+          "tn": 2,
+          "fp": 63,
+          "fn": 2,
+          "tp": 65
+        }
+      }
+    },
+    "Federated (3 clinics)": {
+      "threshold": 0.16037867963314056,
+      "auc": 0.9004531958118457,
+      "recall": 0.9493670886075949,
+      "specificity": 0.43209876543209874,
+      "precision": 0.6198347107438017,
+      "accuracy": 0.6875,
+      "tn": 35,
+      "fp": 46,
+      "fn": 4,
+      "tp": 75,
+      "auc_95ci": [
+        0.851950253684018,
+        0.9404692355713079
+      ],
+      "at_default_0.5": {
+        "threshold": 0.5,
+        "auc": 0.9004531958118457,
+        "recall": 0.7848101265822784,
+        "specificity": 0.8518518518518519,
+        "precision": 0.8378378378378378,
+        "accuracy": 0.81875,
+        "tn": 69,
+        "fp": 12,
+        "fn": 17,
+        "tp": 62
+      },
+      "per_source": {
+        "Montgomery": {
+          "threshold": 0.16037867963314056,
+          "auc": 0.7864583333333333,
+          "recall": 0.9166666666666666,
+          "specificity": 0.125,
+          "precision": 0.44,
+          "accuracy": 0.4642857142857143,
+          "tn": 2,
+          "fp": 14,
+          "fn": 1,
+          "tp": 11
+        },
+        "Shenzhen": {
+          "threshold": 0.16037867963314056,
+          "auc": 0.9171067738231916,
+          "recall": 0.9552238805970149,
+          "specificity": 0.5076923076923077,
+          "precision": 0.6666666666666666,
+          "accuracy": 0.7348484848484849,
+          "tn": 33,
+          "fp": 32,
+          "fn": 3,
+          "tp": 64
+        }
+      }
+    },
+    "Central (pooled data)": {
+      "threshold": 0.04052351415157318,
+      "auc": 0.9010782934833568,
+      "recall": 0.9113924050632911,
+      "specificity": 0.5185185185185185,
+      "precision": 0.6486486486486487,
+      "accuracy": 0.7125,
+      "tn": 42,
+      "fp": 39,
+      "fn": 7,
+      "tp": 72,
+      "auc_95ci": [
+        0.852248362126888,
+        0.9422541617226191
+      ],
+      "at_default_0.5": {
+        "threshold": 0.5,
+        "auc": 0.9010782934833568,
+        "recall": 0.7341772151898734,
+        "specificity": 0.9259259259259259,
+        "precision": 0.90625,
+        "accuracy": 0.83125,
+        "tn": 75,
+        "fp": 6,
+        "fn": 21,
+        "tp": 58
+      },
+      "per_source": {
+        "Montgomery": {
+          "threshold": 0.04052351415157318,
+          "auc": 0.8333333333333333,
+          "recall": 0.9166666666666666,
+          "specificity": 0.4375,
+          "precision": 0.55,
+          "accuracy": 0.6428571428571429,
+          "tn": 7,
+          "fp": 9,
+          "fn": 1,
+          "tp": 11
+        },
+        "Shenzhen": {
+          "threshold": 0.04052351415157318,
+          "auc": 0.9166475315729048,
+          "recall": 0.9104477611940298,
+          "specificity": 0.5384615384615384,
+          "precision": 0.6703296703296703,
+          "accuracy": 0.7272727272727273,
+          "tn": 35,
+          "fp": 30,
+          "fn": 6,
+          "tp": 61
+        }
+      }
+    }
+  },
+  "abstention": {
+    "calibration": {
+      "coverage": 0.654320987654321,
+      "accuracy_when_answering": 0.9056603773584906,
+      "referral_safe_recall": 0.925,
+      "tb_called_normal": 3,
+      "answered": 53,
+      "total": 81
+    },
+    "test": {
+      "coverage": 0.70625,
+      "accuracy_when_answering": 0.8938053097345132,
+      "referral_safe_recall": 0.8860759493670887,
+      "tb_called_normal": 9,
+      "answered": 113,
+      "total": 160
+    },
+    "lo": 0.2438,
+    "hi": 0.8433,
+    "status": "conformal",
+    "alpha": 0.1,
+    "alpha_sweep": [
+      {
+        "alpha": 0.05,
+        "lo": 0.1517,
+        "hi": 0.9157,
+        "coverage": 0.45625,
+        "accuracy_when_answering": 0.9452054794520548,
+        "referral_safe_recall": 0.9620253164556962,
+        "tb_called_normal": 3,
+        "answered": 73,
+        "total": 160
+      },
+      {
+        "alpha": 0.1,
+        "lo": 0.2438,
+        "hi": 0.8433,
+        "coverage": 0.70625,
+        "accuracy_when_answering": 0.8938053097345132,
+        "referral_safe_recall": 0.8860759493670887,
+        "tb_called_normal": 9,
+        "answered": 113,
+        "total": 160
+      },
+      {
+        "alpha": 0.2,
+        "lo": 0.3894,
+        "hi": 0.3992,
+        "coverage": 0.99375,
+        "accuracy_when_answering": 0.8113207547169812,
+        "referral_safe_recall": 0.8354430379746836,
+        "tb_called_normal": 13,
+        "answered": 159,
+        "total": 160
+      }
+    ],
+    "info": {
+      "alpha": 0.1,
+      "t_normal": 0.8432884216308594,
+      "t_tb": 0.2437620759010315,
+      "n_cal_normal": 41,
+      "n_cal_tb": 40
+    }
+  },
+  "test_size": 160,
+  "test_tb": 79,
+  "data_source": "real"
+}
